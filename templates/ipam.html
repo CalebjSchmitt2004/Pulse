@@ -4,13 +4,13 @@
 {% block content %}
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:12px;">
   <form method="get" action="/ipam" style="display:flex;gap:10px;align-items:center;">
-    <select name="subnet" onchange="this.form.submit()" style="width:auto;min-width:260px;">
+    <select name="subnet" onchange="this.form.submit()" style="width:auto;min-width:260px;" aria-label="Select subnet">
       {% for s in subnets %}
         <option value="{{ s.id }}" {% if selected and selected.id == s.id %}selected{% endif %}>{{ s.network }}{% if s.description %} — {{ s.description }}{% endif %}</option>
       {% endfor %}
     </select>
   </form>
-  <button class="btn btn-primary" onclick="openAddSubnetModal()">+ Add Subnet</button>
+  <button class="btn btn-primary" data-action="add-subnet">+ Add Subnet</button>
 </div>
 
 {% if selected %}
@@ -36,10 +36,11 @@ window.currentSubnet = {
       {% endif %}
       <div style="margin-top:14px;display:flex;gap:8px;justify-content:center;">
         <form method="post" action="/api/subnets/{{ selected.id }}/scan" style="display:inline;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-outline btn-sm" type="submit">⟳ Scan</button>
         </form>
-        <button class="btn btn-outline btn-sm" onclick="openEditSubnetModal()">✎ Edit</button>
-        <button class="btn btn-danger btn-sm" onclick="confirmDeleteSubnet()">Delete</button>
+        <button class="btn btn-outline btn-sm" data-action="edit-subnet">✎ Edit</button>
+        <button class="btn btn-danger btn-sm" data-action="delete-subnet">Delete</button>
       </div>
     </div>
   </div>
@@ -85,20 +86,28 @@ window.currentSubnet = {
           <td>{{ ip.hostname or '—' }}</td>
           <td><span class="status-badge" style="text-transform:capitalize; background: rgba(139,146,168,0.12);">{{ ip.status }}</span></td>
           <td>
-            {% if ip.tags %}
-              {% for t in (ip.tags or '').split(',') %}
-                {% if t.strip() %}
-                  <span class="tag-pill">{{ t.strip() }}</span>
-                {% endif %}
-              {% endfor %}
+            {% for t in ip.tag_list %}
+              <span class="tag-pill">{{ t }}</span>
             {% else %}
               —
-            {% endif %}
+            {% endfor %}
           </td>
-          <td>{{ ip.last_seen.strftime('%Y-%m-%d %H:%M') if ip.last_seen else 'Never' }}</td>
-          <td style="text-align:right;">
-            <button class="btn btn-outline btn-sm" onclick="openIpModal({{ ip.id | tojson }}, '{{ ip.hostname | default('') | e }}', '{{ ip.status }}', '{{ ip.description | default('') | e }}', '{{ ip.tags | default('') | e }}')">Edit</button>
-            <a href="/monitors/new?ip={{ ip.address }}" class="btn btn-primary btn-sm" style="margin-left:6px;">Monitor</a>
+          <td>{{ ip.last_seen | dt_short if ip.last_seen else 'Never' }}</td>
+          <td style="text-align:right;white-space:nowrap;">
+            <button class="btn btn-outline btn-sm"
+                    data-action="edit-ip"
+                    data-ip-id="{{ ip.id }}"
+                    data-ip-address="{{ ip.address }}"
+                    data-ip-hostname="{{ ip.hostname or '' }}"
+                    data-ip-status="{{ ip.status }}"
+                    data-ip-description="{{ ip.description or '' }}"
+                    data-ip-tags="{{ ip.tags or '' }}">Edit</button>
+            <a href="/monitors/new?ip={{ ip.address | urlencode }}" class="btn btn-primary btn-sm" style="margin-left:6px;">Monitor</a>
+            <button class="btn btn-danger btn-sm" style="margin-left:6px;"
+                    data-action="release-ip"
+                    data-ip-id="{{ ip.id }}"
+                    data-ip-address="{{ ip.address }}"
+                    aria-label="Release {{ ip.address }}">Release</button>
           </td>
         </tr>
         {% endfor %}
@@ -121,7 +130,7 @@ document.addEventListener('DOMContentLoaded', function(){
 <div class="card" style="text-align:center;padding:40px;color:var(--text-secondary);">
   <div style="font-size:1.1rem;font-weight:600;margin-bottom:8px;">No subnets yet</div>
   <div style="margin-bottom:16px;">Add a subnet to get started.</div>
-  <button class="btn btn-primary" onclick="openAddSubnetModal()">+ Add Subnet</button>
+  <button class="btn btn-primary" data-action="add-subnet">+ Add Subnet</button>
 </div>
 {% endif %}
 
@@ -131,7 +140,8 @@ function openAddSubnetModal(){
     title: 'Add Subnet',
     body: '<label>Network CIDR</label><input id="modNet" placeholder="10.0.0.0/24" style="margin-bottom:12px;">'+
           '<label>Description</label><input id="modDesc" style="margin-bottom:12px;">'+
-          '<label>VLAN Tags (comma separated)</label><input id="modVlan" placeholder="10, 20">',
+          '<label>VLAN Tags (comma separated)</label><input id="modVlan" placeholder="10, 20">'+
+          '<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:8px;">Up to 4096 hosts per subnet (a /20 or smaller).</div>',
     confirmText: 'Save Subnet',
     onConfirm: function(){
       fetch('/api/subnets', {
@@ -142,9 +152,12 @@ function openAddSubnetModal(){
           description: document.getElementById('modDesc').value,
           vlan_tags: document.getElementById('modVlan').value
         })
-      }).then(function(r){ return r.json(); }).then(function(j){
-        if(j.id) location.reload(); else alert(j.error || 'Error saving subnet');
-      });
+      }).then(function(r){ return r.json().then(function(j){ return {ok: r.ok, body: j}; }); })
+        .then(function(res){
+          if(res.ok && (res.body.id || res.body.ok)) location.reload();
+          else alert((res.body && res.body.error) || 'Error saving subnet');
+        })
+        .catch(function(){ alert('Error saving subnet'); });
     }
   });
 }
@@ -153,8 +166,8 @@ function openEditSubnetModal(){
   var s = window.currentSubnet || {};
   openModal({
     title: 'Edit Subnet',
-    body: '<label>Description</label><input id="modDesc" value="'+escapeHtml(s.description || '')+'" style="margin-bottom:12px;">'+
-          '<label>VLAN Tags</label><input id="modVlan" value="'+escapeHtml(s.vlan_tags || '')+'">',
+    body: '<label>Description</label><input id="modDesc" style="margin-bottom:12px;">'+
+          '<label>VLAN Tags</label><input id="modVlan">',
     confirmText: 'Save Changes',
     onConfirm: function(){
       fetch('/api/subnets/' + s.id, {
@@ -167,13 +180,18 @@ function openEditSubnetModal(){
       }).then(function(){ location.reload(); });
     }
   });
+  // Values are assigned as properties, never concatenated into markup (B5).
+  var d = document.getElementById('modDesc');
+  var v = document.getElementById('modVlan');
+  if(d) d.value = s.description || '';
+  if(v) v.value = s.vlan_tags || '';
 }
 
 function confirmDeleteSubnet(){
   var s = window.currentSubnet || {};
   openModal({
     title: 'Delete Subnet?',
-    body: '<p style="margin:0;color:var(--text-secondary);">This will permanently remove the subnet and all assigned IP addresses.</p>',
+    body: '<p id="delSubnetNote" style="margin:0;color:var(--text-secondary);">This will permanently remove the subnet and all assigned IP addresses.</p>',
     confirmText: 'Delete',
     confirmClass: 'btn-danger',
     onConfirm: function(){
@@ -183,28 +201,20 @@ function confirmDeleteSubnet(){
   });
 }
 
-function openIpModal(id, hostname, status, description, tags){
+/* B3/B5: values arrive through data-* attributes and are set as DOM
+   properties. Nothing server-provided is ever parsed as HTML or as JS. */
+function openIpModal(btn){
+  var d = btn.dataset;
+  var statuses = {{ ip_statuses | list | tojson }};
   openModal({
     title: 'Edit IP Address',
-    body: '<label>Hostname</label><input id="modHostname" value="'+escapeHtml(hostname)+'" style="margin-bottom:12px;">'+
-          '<label>Status</label>'+
-          '<select id="modStatus" style="margin-bottom:12px;">'+
-            '<option value="free" '+(status==='free'?'selected':'')+'>Free</option>'+
-            '<option value="device" '+(status==='device'?'selected':'')+'>Device</option>'+
-            '<option value="vm" '+(status==='vm'?'selected':'')+'>VM</option>'+
-            '<option value="container" '+(status==='container'?'selected':'')+'>Container</option>'+
-            '<option value="reserved" '+(status==='reserved'?'selected':'')+'>Reserved</option>'+
-            '<option value="gateway" '+(status==='gateway'?'selected':'')+'>Gateway</option>'+
-            '<option value="dns" '+(status==='dns'?'selected':'')+'>DNS</option>'+
-            '<option value="dhcp" '+(status==='dhcp'?'selected':'')+'>DHCP</option>'+
-            '<option value="static" '+(status==='static'?'selected':'')+'>Static</option>'+
-            '<option value="offline" '+(status==='offline'?'selected':'')+'>Offline</option>'+
-          '</select>'+
-          '<label>Description</label><input id="modDesc" value="'+escapeHtml(description)+'" style="margin-bottom:12px;">'+
-          '<label>Tags (comma separated)</label><input id="modTags" value="'+escapeHtml(tags)+'">',
+    body: '<label>Hostname</label><input id="modHostname" style="margin-bottom:12px;">'+
+          '<label>Status</label><select id="modStatus" style="margin-bottom:12px;"></select>'+
+          '<label>Description</label><input id="modDesc" style="margin-bottom:12px;">'+
+          '<label>Tags (comma separated)</label><input id="modTags">',
     confirmText: 'Save',
     onConfirm: function(){
-      fetch('/api/ip/' + id, {
+      fetch('/api/ip/' + d.ipId, {
         method: 'POST',
         headers: {'Content-Type':'application/json'},
         body: JSON.stringify({
@@ -216,11 +226,44 @@ function openIpModal(id, hostname, status, description, tags){
       }).then(function(){ location.reload(); });
     }
   });
+  document.getElementById('modHostname').value = d.ipHostname || '';
+  document.getElementById('modDesc').value = d.ipDescription || '';
+  document.getElementById('modTags').value = d.ipTags || '';
+  var sel = document.getElementById('modStatus');
+  statuses.forEach(function(s){
+    var opt = document.createElement('option');
+    opt.value = s;
+    opt.textContent = s.charAt(0).toUpperCase() + s.slice(1);
+    if(s === d.ipStatus) opt.selected = true;
+    sel.appendChild(opt);
+  });
 }
 
-function escapeHtml(text){
-  if(!text) return '';
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function confirmReleaseIp(btn){
+  var d = btn.dataset;
+  openModal({
+    title: 'Release Address?',
+    body: '<p id="releaseNote" style="margin:0;color:var(--text-secondary);">Return this address to the free pool? The row is deleted and a later scan may rediscover it.</p>',
+    confirmText: 'Release',
+    confirmClass: 'btn-danger',
+    onConfirm: function(){
+      fetch('/api/ip/' + d.ipId + '/delete', {method:'POST'})
+        .then(function(){ location.reload(); });
+    }
+  });
+  var note = document.getElementById('releaseNote');
+  if(note) note.textContent = 'Return ' + (d.ipAddress || 'this address') + ' to the free pool? It is deleted, and a later scan may rediscover it.';
 }
+
+document.addEventListener('click', function(e){
+  var btn = e.target.closest('[data-action]');
+  if(!btn) return;
+  var action = btn.dataset.action;
+  if(action === 'add-subnet') openAddSubnetModal();
+  else if(action === 'edit-subnet') openEditSubnetModal();
+  else if(action === 'delete-subnet') confirmDeleteSubnet();
+  else if(action === 'edit-ip') openIpModal(btn);
+  else if(action === 'release-ip') confirmReleaseIp(btn);
+});
 </script>
 {% endblock %}

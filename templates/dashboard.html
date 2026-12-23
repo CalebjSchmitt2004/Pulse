@@ -21,10 +21,24 @@
   </div>
 </div>
 
+{% if degraded_count or paused_count %}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;margin-bottom:24px;">
+  <div class="card">
+    <div style="color:var(--text-secondary);font-size:0.85rem;">Retrying</div>
+    <div style="font-size:1.4rem;font-weight:700;margin-top:8px;color:#facc15;">{{ degraded_count }}</div>
+  </div>
+  <div class="card">
+    <div style="color:var(--text-secondary);font-size:0.85rem;">Paused</div>
+    <div style="font-size:1.4rem;font-weight:700;margin-top:8px;">{{ paused_count }}</div>
+  </div>
+</div>
+{% endif %}
+
 <div class="card">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
     <div class="card-title" style="margin:0;">Recent Activity</div>
     <form method="post" action="/api/events/clear" onsubmit="return confirm('Clear all events?');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-outline btn-sm" type="submit">Clear All Events</button>
     </form>
   </div>
@@ -57,7 +71,7 @@
               <span class="status-badge status-pending">{{ ev.status | capitalize }}</span>
             {% endif %}
           </td>
-          <td style="white-space:nowrap;">{{ ev.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+          <td style="white-space:nowrap;">{{ ev.timestamp | dt }}</td>
           <td>{{ ev.message or '—' }}</td>
         </tr>
         {% else %}

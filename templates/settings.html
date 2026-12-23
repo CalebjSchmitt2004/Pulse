@@ -2,21 +2,36 @@
 {% block title %}Settings | Pulse{% endblock %}
 {% block header %}Settings{% endblock %}
 {% block content %}
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start;">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start;">
   <div class="card">
     <div class="card-title">General</div>
     <form method="post">
-      <label>History Retention (days)</label>
-      <input name="retention_days" type="number" value="{{ retention }}" required>
-      <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:4px;">Default 30 days. Checks older than this are auto-deleted.</div>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="setRetention">History Retention (days)</label>
+      <input name="retention_days" id="setRetention" type="number" min="1" max="3650" value="{{ retention }}" required>
+      <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:4px;">Default 30 days. Checks and events older than this are auto-deleted.</div>
 
-      <label style="margin-top:14px;">Subnet Auto-Scan Interval (minutes)</label>
-      <input name="subnet_scan_minutes" type="number" value="{{ scan_min }}" required>
+      <label style="margin-top:14px;" for="setScan">Subnet Auto-Scan Interval (minutes)</label>
+      <input name="subnet_scan_minutes" id="setScan" type="number" min="1" max="10080" value="{{ scan_min }}" required>
       <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:4px;">How often subnets are scanned for new devices.</div>
+
+      <label style="margin-top:14px;" for="setCertDays">Certificate Alert Threshold (days)</label>
+      <input name="cert_alert_days" id="setCertDays" type="number" min="1" max="365" value="{{ cert_alert_days }}">
+
+      <label style="margin-top:14px;" for="setDomainDays">Domain Alert Threshold (days)</label>
+      <input name="domain_alert_days" id="setDomainDays" type="number" min="1" max="365" value="{{ domain_alert_days }}">
+
+      <div style="margin-top:16px;display:flex;align-items:center;gap:10px;">
+        <label class="toggle-switch" for="setEngine">
+          <input type="checkbox" id="setEngine" name="engine_enabled" {% if engine_enabled %}checked{% endif %}>
+          <span class="toggle-slider"></span>
+        </label>
+        <label for="setEngine" style="font-size:0.88rem;cursor:pointer;margin-bottom:0;">Background monitoring engine</label>
+      </div>
 
       <div style="margin-top:20px;display:flex;gap:12px;align-items:center;">
         <button class="btn btn-primary" type="submit">Save Settings</button>
-        <button type="button" class="btn btn-danger" onclick="if(confirm('Prune all expired data now?')) fetch('/api/prune',{method:'POST'}).then(()=>alert('Done'));">Prune Now</button>
+        <button type="button" class="btn btn-danger" data-action="prune-now">Prune Now</button>
       </div>
     </form>
   </div>
@@ -37,7 +52,7 @@
           {% for wh in webhooks %}
           <tr>
             <td>{{ wh.name }}</td>
-            <td style="font-family:monospace;font-size:0.82rem;">{{ wh.url }}</td>
+            <td class="wh-url" title="{{ wh.url }}" style="font-family:monospace;font-size:0.82rem;">{{ wh.url }}</td>
             <td style="white-space:nowrap;">
               {% if wh.trigger_monitor %}<span class="tag-pill">Monitor</span>{% endif %}
               {% if wh.trigger_ip_found %}<span class="tag-pill">IP Found</span>{% endif %}
@@ -45,10 +60,77 @@
               {% if wh.trigger_domain_expiry %}<span class="tag-pill">Domain</span>{% endif %}
               {% if wh.is_default %}<span class="tag-pill" style="color:var(--primary);">Default</span>{% endif %}
             </td>
-            <td style="text-align:right;">
-              <button class="btn btn-outline btn-sm" onclick="testWebhook({{ wh.id }}, this)">Test</button>
-              <form method="post" action="/api/webhooks/{{ wh.id }}/delete" onsubmit="return confirm('Delete this webhook?');" style="display:inline;">
-                <button class="btn btn-danger btn-sm" type="submit">Delete</button>
+            <td style="text-align:right;white-space:nowrap;">
+              <button class="btn btn-outline btn-sm" data-action="test-webhook" data-webhook-id="{{ wh.id }}">Test</button>
+              <button class="btn btn-outline btn-sm" data-action="edit-webhook"
+                      data-webhook-id="{{ wh.id }}"
+                      data-webhook-name="{{ wh.name }}"
+                      data-webhook-url="{{ wh.url }}"
+                      data-webhook-monitor="{{ 1 if wh.trigger_monitor else 0 }}"
+                      data-webhook-ip="{{ 1 if wh.trigger_ip_found else 0 }}"
+                      data-webhook-cert="{{ 1 if wh.trigger_cert_expiry else 0 }}"
+                      data-webhook-domain="{{ 1 if wh.trigger_domain_expiry else 0 }}"
+                      data-webhook-default="{{ 1 if wh.is_default else 0 }}">Edit</button>
+              <button class="btn btn-danger btn-sm" data-action="delete-webhook"
+                      data-webhook-id="{{ wh.id }}" data-webhook-name="{{ wh.name }}"
+                      aria-label="Delete webhook {{ wh.name }}">Delete</button>
+            </td>
+          </tr>
+          <tr data-webhook-row="webhook-edit-{{ wh.id }}" style="display:none;">
+            <td colspan="4" style="padding:0;">
+              <form method="post" action="/api/webhooks/{{ wh.id }}" style="padding:14px;background:var(--surface-2);border-radius:var(--radius-sm);">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <div>
+                    <label for="whName{{ wh.id }}">Name</label>
+                    <input name="name" id="whName{{ wh.id }}" value="{{ wh.name }}" required>
+                  </div>
+                  <div>
+                    <label for="whUrl{{ wh.id }}">URL</label>
+                    <input name="url" id="whUrl{{ wh.id }}" value="{{ wh.url }}" required>
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:10px;">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <label class="toggle-switch" for="trigMon{{ wh.id }}">
+                      <input type="checkbox" id="trigMon{{ wh.id }}" name="trigger_monitor" {% if wh.trigger_monitor %}checked{% endif %}>
+                      <span class="toggle-slider"></span>
+                    </label>
+                    <label for="trigMon{{ wh.id }}" style="font-size:0.83rem;cursor:pointer;margin-bottom:0;">Monitor Down/Up</label>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <label class="toggle-switch" for="trigIp{{ wh.id }}">
+                      <input type="checkbox" id="trigIp{{ wh.id }}" name="trigger_ip_found" {% if wh.trigger_ip_found %}checked{% endif %}>
+                      <span class="toggle-slider"></span>
+                    </label>
+                    <label for="trigIp{{ wh.id }}" style="font-size:0.83rem;cursor:pointer;margin-bottom:0;">IP Found</label>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <label class="toggle-switch" for="trigCert{{ wh.id }}">
+                      <input type="checkbox" id="trigCert{{ wh.id }}" name="trigger_cert_expiry" {% if wh.trigger_cert_expiry %}checked{% endif %}>
+                      <span class="toggle-slider"></span>
+                    </label>
+                    <label for="trigCert{{ wh.id }}" style="font-size:0.83rem;cursor:pointer;margin-bottom:0;">Cert Expiry</label>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <label class="toggle-switch" for="trigDom{{ wh.id }}">
+                      <input type="checkbox" id="trigDom{{ wh.id }}" name="trigger_domain_expiry" {% if wh.trigger_domain_expiry %}checked{% endif %}>
+                      <span class="toggle-slider"></span>
+                    </label>
+                    <label for="trigDom{{ wh.id }}" style="font-size:0.83rem;cursor:pointer;margin-bottom:0;">Domain Expiry</label>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <label class="toggle-switch" for="whDef{{ wh.id }}">
+                      <input type="checkbox" id="whDef{{ wh.id }}" name="is_default" {% if wh.is_default %}checked{% endif %}>
+                      <span class="toggle-slider"></span>
+                    </label>
+                    <label for="whDef{{ wh.id }}" style="font-size:0.83rem;cursor:pointer;margin-bottom:0;">Default for new monitors</label>
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:12px;">
+                  <button class="btn btn-primary btn-sm" type="submit">Save Webhook</button>
+                  <button class="btn btn-outline btn-sm" type="button" data-action="cancel-edit-webhook" data-webhook-id="{{ wh.id }}">Cancel</button>
+                </div>
               </form>
             </td>
           </tr>
@@ -62,12 +144,13 @@
     <div style="border-top:1px solid var(--border);padding-top:16px;">
       <div style="font-weight:600;font-size:0.95rem;margin-bottom:12px;">Add Webhook</div>
       <form method="post" action="/api/webhooks">
-        <label>Name</label>
-        <input name="name" required style="margin-bottom:10px;">
-        <label>URL</label>
-        <input name="url" placeholder="https://hooks.example.com/notify" required style="margin-bottom:10px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="newWhName">Name</label>
+        <input name="name" id="newWhName" required style="margin-bottom:10px;">
+        <label for="newWhUrl">URL</label>
+        <input name="url" id="newWhUrl" type="url" placeholder="https://hooks.example.com/notify" required style="margin-bottom:10px;">
         <div style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:10px;">Trigger On</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:14px;">
           <div style="display:flex;align-items:center;gap:10px;">
             <label class="toggle-switch" for="trig_mon">
               <input type="checkbox" id="trig_mon" name="trigger_monitor" checked>
@@ -97,7 +180,7 @@
             <label for="trig_dom" style="font-size:0.88rem;cursor:pointer;margin-bottom:0;">Domain Expiry</label>
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:14px;">
           <div style="display:flex;align-items:center;gap:10px;">
             <label class="toggle-switch" for="wh_default">
               <input type="checkbox" id="wh_default" name="is_default">
@@ -122,8 +205,7 @@
 <script>
 function testWebhook(id, btn){
   var cell = btn.closest('td');
-  var existing = cell.querySelector('.wh-test-result');
-  var span = existing;
+  var span = cell.querySelector('.wh-test-result');
   if(!span){
     span = document.createElement('div');
     span.className = 'wh-test-result';
@@ -148,5 +230,59 @@ function testWebhook(id, btn){
       span.style.color = 'var(--danger)';
     });
 }
+
+function toggleWebhookEdit(id, show){
+  var row = document.querySelector('[data-webhook-row="webhook-edit-' + id + '"]');
+  if(row) row.style.display = show ? 'table-row' : 'none';
+}
+
+document.addEventListener('click', function(e){
+  var btn = e.target.closest('[data-action]');
+  if(!btn) return;
+  var action = btn.dataset.action;
+  var id = btn.dataset.webhookId;
+
+  if(action === 'test-webhook'){
+    testWebhook(id, btn);
+  }
+  else if(action === 'edit-webhook'){
+    toggleWebhookEdit(id, true);
+  }
+  else if(action === 'cancel-edit-webhook' || action === 'delete-webhook'){
+    if(action === 'cancel-edit-webhook'){
+      toggleWebhookEdit(id, false);
+      return;
+    }
+    openModal({
+      title: 'Delete Webhook?',
+      body: '<p id="delHookNote" style="margin:0;color:var(--text-secondary);">Monitors using it will simply stop notifying through this endpoint.</p>',
+      confirmText: 'Delete',
+      confirmClass: 'btn-danger',
+      onConfirm: function(){
+        var form = document.createElement('form');
+        form.method = 'post';
+        form.action = '/api/webhooks/' + id + '/delete';
+        document.body.appendChild(form);
+        form.submit();
+      }
+    });
+    var note = document.getElementById('delHookNote');
+    if(note) note.textContent = 'Delete "' + (btn.dataset.webhookName || 'this webhook') +
+      '"? Monitors using it will simply stop notifying through this endpoint.';
+  }
+  else if(action === 'prune-now'){
+    openModal({
+      title: 'Prune Expired Data?',
+      body: '<p style="margin:0;color:var(--text-secondary);">Deletes monitor checks and events older than the retention window.</p>',
+      confirmText: 'Prune',
+      confirmClass: 'btn-danger',
+      onConfirm: function(){
+        fetch('/api/prune', {method:'POST'})
+          .then(function(r){ return r.json(); })
+          .then(function(j){ alert('Pruned ' + (j.checks || 0) + ' checks and ' + (j.events || 0) + ' events.'); });
+      }
+    });
+  }
+});
 </script>
 {% endblock %}

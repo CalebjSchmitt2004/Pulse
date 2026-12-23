@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}Pulse{% endblock %}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='icon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
@@ -12,33 +13,33 @@
 <div class="app-container">
   <aside class="sidebar">
     <div class="sidebar-brand">
-      <img src="{{ url_for('static', filename='icon.png') }}" alt="Pulse" class="sidebar-icon">
+      <img src="{{ url_for('static', filename='icon.png') }}" alt="" class="sidebar-icon">
       Pulse
     </div>
     <ul class="sidebar-nav">
       <li>
         <a class="{% if request.path == '/' %}active{% endif %}" href="/">
-          <img src="https://cdn-icons-png.flaticon.com/128/3917/3917033.png" alt="" class="nav-icon"> Dashboard
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg> Dashboard
         </a>
       </li>
       <li>
         <a class="{% if request.path.startswith('/ipam') %}active{% endif %}" href="/ipam">
-          <img src="https://cdn-icons-png.flaticon.com/128/3917/3917538.png" alt="" class="nav-icon"> IPAM
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg> IPAM
         </a>
       </li>
       <li>
         <a class="{% if request.path.startswith('/monitors') and request.path != '/monitors/new' %}active{% endif %}" href="/monitors">
-          <img src="https://cdn-icons-png.flaticon.com/128/5528/5528038.png" alt="" class="nav-icon"> Monitors
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M6 21V11"/><path d="M11 21V5"/><path d="M16 21v-7"/><path d="M21 21v-4"/></svg> Monitors
         </a>
       </li>
       <li>
         <a class="{% if request.path == '/monitors/new' %}active{% endif %}" href="/monitors/new">
-          <img src="https://cdn-icons-png.flaticon.com/128/3917/3917179.png" alt="" class="nav-icon"> New Monitor
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> New Monitor
         </a>
       </li>
       <li>
         <a class="{% if request.path == '/settings' %}active{% endif %}" href="/settings">
-          <img src="https://cdn-icons-png.flaticon.com/128/3917/3917058.png" alt="" class="nav-icon"> Settings
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg> Settings
         </a>
       </li>
     </ul>
@@ -47,7 +48,7 @@
   <div class="main">
     <div class="topbar">
       <h2 style="margin:0;font-size:1.05rem;font-weight:600;">{% block header %}{% endblock %}</h2>
-      <button id="theme-toggle" class="btn btn-outline" style="font-size:1rem;">☀/☾</button>
+      <button id="theme-toggle" class="btn btn-outline" style="font-size:1rem;" aria-label="Toggle colour theme">☀/☾</button>
     </div>
     <div class="page-content">
       {% with messages = get_flashed_messages(with_categories=true) %}
@@ -67,10 +68,10 @@
 </div>
 
 <div id="appModal" class="modal-overlay">
-  <div class="modal-card">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-header">
       <div class="modal-title" id="modalTitle">Title</div>
-      <button class="btn btn-outline" style="padding:4px 8px;font-size:0.8rem;" onclick="closeModal()">✕</button>
+      <button class="btn btn-outline" style="padding:4px 8px;font-size:0.8rem;" onclick="closeModal()" aria-label="Close dialog">✕</button>
     </div>
     <div class="modal-body" id="modalBody">Content</div>
     <div class="modal-footer" id="modalFooter">

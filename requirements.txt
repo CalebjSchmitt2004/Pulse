@@ -1,0 +1,10 @@
+# Pulse v0.4.0 — runtime dependencies.
+#
+# Floors only, no hashes: the image is built on python:3.13-slim and pip is
+# expected to resolve the newest compatible release.
+Flask>=3.1.3
+Flask-SQLAlchemy>=3.1.1
+requests>=2.32.0
+docker>=7.1.0
+python-whois>=0.9.4
+gunicorn>=23.0.0

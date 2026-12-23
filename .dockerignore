@@ -1,0 +1,29 @@
+# Build context exclusions. The image only needs pulse/, templates/, static/,
+# wsgi.py and requirements.txt (see the COPY lines in the Dockerfile).
+.git
+.gitignore
+.github
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+coverage.xml
+instance
+*.db
+*.sqlite3
+docs
+README.md
+LICENSE
+docker-compose.yml
+Dockerfile
+.dockerignore
+.DS_Store
+.idea
+.vscode

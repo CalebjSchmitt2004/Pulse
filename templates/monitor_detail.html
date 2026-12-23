@@ -10,10 +10,14 @@
 {% endblock %}
 {% block content %}
 <div class="card" style="display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap;">
-  <form method="post" action="/monitors/{{ monitor.id }}/pause"><button class="btn btn-outline btn-sm" type="submit">{% if monitor.is_paused %}▶ Resume{% else %}⏸ Pause{% endif %}</button></form>
+  <form method="post" action="/monitors/{{ monitor.id }}/pause">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline btn-sm" type="submit">{% if monitor.is_paused %}▶ Resume{% else %}⏸ Pause{% endif %}</button></form>
+  <button type="button" class="btn btn-outline btn-sm" data-action="check-now" data-monitor-id="{{ monitor.id }}">⟳ Check now</button>
   <a href="/monitors/{{ monitor.id }}/edit" class="btn btn-outline btn-sm">✎ Edit</a>
-  <button type="button" class="btn btn-danger btn-sm" style="margin-left:auto;" onclick="confirmDeleteMonitor({{ monitor.id }})">Delete</button>
-  <button type="button" class="btn btn-danger btn-sm" onclick="confirmClearMonitor({{ monitor.id }})">Clear Data</button>
+  <button type="button" class="btn btn-danger btn-sm" style="margin-left:auto;"
+          data-action="delete-monitor" data-monitor-id="{{ monitor.id }}" data-monitor-name="{{ monitor.name }}">Delete</button>
+  <button type="button" class="btn btn-danger btn-sm"
+          data-action="clear-monitor" data-monitor-id="{{ monitor.id }}">Clear Data</button>
 </div>
 
 <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:20px;">
@@ -30,7 +34,7 @@
       <span>now</span>
     </div>
   </div>
-  <div id="detail-status-pill" class="status-pill-big {% if monitor.status=='up' %}up{% elif monitor.status=='down' %}down{% elif monitor.status=='degraded' %}degraded{% else %}pending{% endif %}" style="margin-left:auto;">
+  <div id="detail-status-pill" class="status-pill-big {{ monitor.status if monitor.status in ['up','down','degraded'] else 'pending' }}" style="margin-left:auto;">
     {{ monitor.status | capitalize }}
   </div>
 </div>
@@ -41,7 +45,7 @@
       {% if monitor.monitor_type in ['http','https'] %}Response{% else %}Ping{% endif %} (Current)
     </div>
     <div id="stat-current" style="font-size:1.4rem;font-weight:700;margin-top:8px;letter-spacing:-0.5px;">
-      {% if monitor.last_response_time_ms %}{{ "%.0f"|format(monitor.last_response_time_ms) }}ms{% else %}N/A{% endif %}
+      {% if monitor.last_response_time_ms is not none %}{{ monitor.last_response_time_ms | human_ms }}{% else %}N/A{% endif %}
     </div>
   </div>
   <div class="card" style="text-align:center;">
@@ -98,74 +102,110 @@ function drawDetailChart(){
 }
 document.addEventListener('DOMContentLoaded', drawDetailChart);
 
+function labelFor(eff){
+  if(eff === 'up') return 'Up';
+  if(eff === 'down') return 'Down';
+  if(eff === 'degraded') return 'Degraded';
+  if(eff === 'paused') return 'Paused';
+  return 'Pending';
+}
+
 function updateDetail(){
   fetch('/api/monitors/{{ monitor.id }}/status').then(function(r){ return r.json(); }).then(function(m){
     var eff = m.status || 'pending';
     var pill = document.getElementById('detail-status-pill');
     if(pill){
-      var curClass = pill.classList.contains('up') ? 'up' : (pill.classList.contains('down') ? 'down' : (pill.classList.contains('degraded') ? 'degraded' : 'pending'));
-      var newClass = eff==='up'?'up':(eff==='down'?'down':(eff==='degraded'?'degraded':'pending'));
-      if(curClass !== newClass){
+      var newClass = (eff === 'up' || eff === 'down' || eff === 'degraded') ? eff : 'pending';
+      if(!pill.classList.contains(newClass)){
         pill.className = 'status-pill-big ' + newClass;
-        pill.textContent = eff.charAt(0).toUpperCase() + eff.slice(1);
       }
+      if(pill.textContent.trim() !== labelFor(eff)) pill.textContent = labelFor(eff);
     }
     var bars = document.getElementById('detail-uptime-bars');
-    if(bars && m.checks){
+    if(bars){
       var checks = m.checks || [];
+      while(bars.firstChild) bars.removeChild(bars.firstChild);
       if(checks.length === 0){
-        bars.innerHTML = '<span style="font-size:0.8rem;color:var(--text-secondary);">No checks yet</span>';
+        var empty = document.createElement('span');
+        empty.style.cssText = 'font-size:0.8rem;color:var(--text-secondary);';
+        empty.textContent = 'No checks yet';
+        bars.appendChild(empty);
       } else {
-        var html = '';
-        checks.slice(-50).forEach(function(c, idx, arr){
-          var isLast = idx === arr.length - 1;
-          html += '<div class="uptime-bar ' + c.status + (isLast ? ' bar-new' : '') + '"></div>';
+        var shown = checks.slice(-50);
+        shown.forEach(function(c, idx){
+          var bar = document.createElement('div');
+          bar.className = 'uptime-bar ' + c.status + (idx === shown.length - 1 ? ' bar-new' : '');
+          bars.appendChild(bar);
         });
-        bars.innerHTML = html;
       }
     }
     var cnt = document.getElementById('detail-checks-count');
     if(cnt) cnt.textContent = (m.checks ? m.checks.length : 0) + ' checks';
     var cur = document.getElementById('stat-current');
-    if(cur) cur.textContent = m.last_response_time_ms ? Math.round(m.last_response_time_ms)+'ms' : 'N/A';
+    if(cur) cur.textContent = (m.last_response_time_ms !== null && m.last_response_time_ms !== undefined)
+      ? Math.round(m.last_response_time_ms) + 'ms' : 'N/A';
     var avg = document.getElementById('stat-avg');
-    if(avg) avg.textContent = m.avg_24h ? m.avg_24h+'ms' : 'N/A';
+    if(avg) avg.textContent = m.avg_24h ? m.avg_24h + 'ms' : 'N/A';
     var u24 = document.getElementById('stat-u24');
-    if(u24) u24.textContent = m.uptime_24h+'%';
+    if(u24) u24.textContent = m.uptime_24h + '%';
     var u30 = document.getElementById('stat-u30');
-    if(u30) u30.textContent = m.uptime_30d+'%';
+    if(u30) u30.textContent = m.uptime_30d + '%';
     var cert = document.getElementById('stat-cert');
-    if(cert) cert.textContent = (m.cert_days !== null && m.cert_days !== undefined) ? m.cert_days+'d' : 'N/A';
+    if(cert) cert.textContent = (m.cert_days !== null && m.cert_days !== undefined) ? m.cert_days + 'd' : 'N/A';
     var dom = document.getElementById('stat-domain');
-    if(dom) dom.textContent = (m.domain_days !== null && m.domain_days !== undefined) ? m.domain_days+'d' : 'N/A';
+    if(dom) dom.textContent = (m.domain_days !== null && m.domain_days !== undefined) ? m.domain_days + 'd' : 'N/A';
     var points = (m.checks || []).filter(function(c){ return c.response_time_ms !== null && c.status === 'up'; })
                                  .map(function(c){ return c.response_time_ms; });
     if(window.drawLineChart) window.drawLineChart('respChart', points, '#4ade80');
-  });
+  }).catch(function(){ /* transient; retry on next tick */ });
 }
 setInterval(updateDetail, POLL_MS);
 
-function confirmDeleteMonitor(id){
-  openModal({
-    title: 'Delete Monitor?',
-    body: '<p style="margin:0;color:var(--text-secondary);">This action cannot be undone.</p>',
-    confirmText: 'Delete',
-    confirmClass: 'btn-danger',
-    onConfirm: function(){
-      fetch('/monitors/' + id + '/delete', {method:'POST'}).then(function(){ window.location.href = '/monitors'; });
-    }
-  });
-}
-function confirmClearMonitor(id){
-  openModal({
-    title: 'Clear History?',
-    body: '<p style="margin:0;color:var(--text-secondary);">Remove all response time data for this monitor?</p>',
-    confirmText: 'Clear',
-    confirmClass: 'btn-danger',
-    onConfirm: function(){
-      fetch('/api/monitors/' + id + '/clear', {method:'POST'}).then(function(){ location.reload(); });
-    }
-  });
-}
+document.addEventListener('click', function(e){
+  var btn = e.target.closest('[data-action]');
+  if(!btn) return;
+  var action = btn.dataset.action;
+  var id = btn.dataset.monitorId;
+
+  if(action === 'delete-monitor'){
+    openModal({
+      title: 'Delete Monitor?',
+      body: '<p id="delMonitorNote" style="margin:0;color:var(--text-secondary);">This action cannot be undone.</p>',
+      confirmText: 'Delete',
+      confirmClass: 'btn-danger',
+      onConfirm: function(){
+        fetch('/monitors/' + id + '/delete', {method:'POST'})
+          .then(function(){ window.location.href = '/monitors'; });
+      }
+    });
+    var n = document.getElementById('delMonitorNote');
+    if(n) n.textContent = 'Delete "' + (btn.dataset.monitorName || 'this monitor') +
+      '" and its entire check history? This action cannot be undone.';
+  }
+
+  else if(action === 'clear-monitor'){
+    openModal({
+      title: 'Clear History?',
+      body: '<p style="margin:0;color:var(--text-secondary);">Remove all response time data for this monitor?</p>',
+      confirmText: 'Clear',
+      confirmClass: 'btn-danger',
+      onConfirm: function(){
+        fetch('/api/monitors/' + id + '/clear', {method:'POST'})
+          .then(function(){ location.reload(); });
+      }
+    });
+  }
+
+  else if(action === 'check-now'){
+    btn.disabled = true;
+    var original = btn.textContent;
+    btn.textContent = '⟳ Checking…';
+    fetch('/api/monitors/' + id + '/check', {method:'POST'})
+      .then(function(r){ return r.json(); })
+      .then(function(){ updateDetail(); })
+      .catch(function(){ /* ignore */ })
+      .then(function(){ btn.disabled = false; btn.textContent = original; });
+  }
+});
 </script>
 {% endblock %}

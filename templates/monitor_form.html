@@ -3,51 +3,56 @@
 {% block header %}{{ 'Edit' if monitor else 'Add New' }} Monitor{% endblock %}
 {% block content %}
 <form method="post" class="card" style="max-width:960px;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;">
     <div>
-      <h3 style="margin-top:0;">General</h3>
-      <label>Monitor Type</label>
-      <select name="monitor_type" required>
-        {% for t in ['ping','http','https','docker'] %}
+      <h3>General</h3>
+      <label for="fldType">Monitor Type</label>
+      <select name="monitor_type" id="fldType" required>
+        {% for t in monitor_types %}
           <option value="{{ t }}" {% if monitor and monitor.monitor_type==t %}selected{% endif %}>{{ t | upper }}</option>
         {% endfor %}
       </select>
 
-      <label style="margin-top:14px;">Friendly Name</label>
-      <input name="name" value="{{ monitor.name if monitor else '' }}" placeholder="Hostname" required>
+      <label style="margin-top:14px;" for="fldName">Friendly Name</label>
+      <input name="name" id="fldName" value="{{ monitor.name if monitor else '' }}" placeholder="Hostname" required>
 
-      <label style="margin-top:14px;">Target / URL / Hostname</label>
-      <input name="target" value="{{ monitor.target if monitor else (prefill_ip or '') }}" required>
+      <label style="margin-top:14px;" for="fldTarget">Target / URL / Hostname</label>
+      <input name="target" id="fldTarget" value="{{ monitor.target if monitor else (prefill_ip or '') }}" required>
 
       <div class="type-field type-docker" style="display:none;">
-        <label style="margin-top:14px;">Docker Container Name / ID</label>
-        <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:6px;">Requires local Docker socket access</div>
+        <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:14px;">
+          Requires local Docker socket access. Enter the container name or ID as the target above.
+        </div>
       </div>
 
-      <label style="margin-top:14px;">Heartbeat Interval (seconds)</label>
-      <input name="interval_seconds" type="number" value="{{ monitor.interval_seconds if monitor else 60 }}">
+      <label style="margin-top:14px;" for="fldInterval">Heartbeat Interval (seconds)</label>
+      <input name="interval_seconds" id="fldInterval" type="number" min="5" value="{{ monitor.interval_seconds if monitor else 60 }}">
 
-      <label style="margin-top:14px;">Retries</label>
-      <input name="retries" type="number" value="{{ monitor.retries if monitor else 0 }}">
+      <label style="margin-top:14px;" for="fldRetries">Retries</label>
+      <input name="retries" id="fldRetries" type="number" min="0" value="{{ monitor.retries if monitor else 0 }}">
 
-      <label style="margin-top:14px;">Timeout (seconds)</label>
-      <input name="timeout_seconds" type="number" value="{{ monitor.timeout_seconds if monitor else 10 }}">
+      <label style="margin-top:14px;" for="fldTimeout">Timeout (seconds)</label>
+      <input name="timeout_seconds" id="fldTimeout" type="number" min="1" value="{{ monitor.timeout_seconds if monitor else 10 }}">
+
+      <label style="margin-top:14px;" for="fldPort">Port (optional, used as TCP fallback for ping)</label>
+      <input name="port" id="fldPort" type="number" min="1" max="65535" value="{{ monitor.port if monitor and monitor.port else '' }}">
     </div>
 
     <div>
-      <h3 style="margin-top:0;">HTTP Options</h3>
+      <h3>HTTP Options</h3>
       <div class="type-field type-http type-https" style="display:none;">
-        <label>Method</label>
-        <select name="http_method">
+        <label for="fldMethod">Method</label>
+        <select name="http_method" id="fldMethod">
           <option value="GET" {% if monitor and monitor.http_method=='GET' %}selected{% endif %}>GET</option>
           <option value="POST" {% if monitor and monitor.http_method=='POST' %}selected{% endif %}>POST</option>
         </select>
 
-        <label style="margin-top:14px;">Body</label>
-        <textarea name="http_body" rows="3">{{ monitor.http_body if monitor else '' }}</textarea>
+        <label style="margin-top:14px;" for="fldBody">Body</label>
+        <textarea name="http_body" id="fldBody" rows="3">{{ monitor.http_body if monitor else '' }}</textarea>
 
-        <label style="margin-top:14px;">Headers (JSON)</label>
-        <textarea name="http_headers" rows="3" placeholder='{"Authorization":"Bearer token"}'>{{ monitor.http_headers if monitor else '' }}</textarea>
+        <label style="margin-top:14px;" for="fldHeaders">Headers (JSON)</label>
+        <textarea name="http_headers" id="fldHeaders" rows="3" placeholder='{"Authorization":"Bearer token"}'>{{ monitor.http_headers if monitor else '' }}</textarea>
 
         <div style="margin-top:16px;">
           <div style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:8px;">Certificate Expiry Notification</div>
@@ -80,11 +85,11 @@
             <div class="pill-radio-group" style="margin:0;">
               <input type="radio" name="webhook_sel_{{ wh.id }}" value="0" id="wh_{{ wh.id }}_off"
                 {% if wh.id|string not in monitor_webhook_ids %}checked{% endif %}
-                onchange="document.getElementById('wh_chk_{{ wh.id }}').checked=false">
+                data-webhook-toggle="{{ wh.id }}" data-webhook-on="0">
               <label for="wh_{{ wh.id }}_off">OFF</label>
               <input type="radio" name="webhook_sel_{{ wh.id }}" value="1" id="wh_{{ wh.id }}_on"
                 {% if wh.id|string in monitor_webhook_ids %}checked{% endif %}
-                onchange="document.getElementById('wh_chk_{{ wh.id }}').checked=true">
+                data-webhook-toggle="{{ wh.id }}" data-webhook-on="1">
               <label for="wh_{{ wh.id }}_on">ON</label>
             </div>
             <input type="checkbox" name="webhook_ids" value="{{ wh.id }}" id="wh_chk_{{ wh.id }}" style="display:none;"
@@ -97,7 +102,8 @@
       </div>
 
       <h3 style="margin-top:24px;">Group</h3>
-      <select name="group_id">
+      <label for="fldGroup" style="position:absolute;left:-9999px;">Group</label>
+      <select name="group_id" id="fldGroup">
         <option value="">None</option>
         {% for g in groups %}
           <option value="{{ g.id }}" {% if monitor and monitor.group_id==g.id %}selected{% endif %}>{{ g.name }}</option>
@@ -111,4 +117,16 @@
     <a href="/monitors" class="btn btn-outline">Cancel</a>
   </div>
 </form>
+
+<script>
+/* Mirror each webhook ON/OFF radio into the hidden checkbox that is actually
+   submitted. Behaviour is identical to v0.3.2's inline handlers, but the logic
+   lives here instead of inside an HTML attribute (B3). */
+document.addEventListener('change', function(e){
+  var radio = e.target.closest('[data-webhook-toggle]');
+  if(!radio) return;
+  var box = document.getElementById('wh_chk_' + radio.dataset.webhookToggle);
+  if(box) box.checked = radio.dataset.webhookOn === '1';
+});
+</script>
 {% endblock %}

@@ -1,0 +1,34 @@
+# Pulse v0.4.0 — docker-compose development / small-deployment stack.
+#
+# Two mounts matter:
+#   db  -> /app/instance            named volume, survives `compose down`
+#   sock -> /var/run/docker.sock    read-only, only for `docker` monitor types
+services:
+  pulse:
+    container_name: pulse
+    build: .
+    image: pulse:latest
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - db:/app/instance
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      PULSE_HOST: "0.0.0.0"
+      PULSE_PORT: "5000"
+      PULSE_DB_PATH: "/app/instance/ipam_uptime.db"
+      PULSE_ENGINE_ENABLED: "1"
+      PULSE_CSRF_ENABLED: "1"
+      # Set a real value (e.g. `openssl rand -hex 32`) or leave unset and let
+      # Pulse generate and persist one under /app/instance (B2).
+      PULSE_SECRET_KEY: "${PULSE_SECRET_KEY:-}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  db:

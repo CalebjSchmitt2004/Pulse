@@ -560,3 +560,55 @@ label {
   font-weight: 500;
 }
 h3 { margin-top: 0; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.2px; }
+/* ── Additions over v0.3.2 ────────────────────────────────────────────
+   All new affordances reuse the existing vocabulary so the rendered pages
+   stay identical to the reference screenshots. */
+
+/* The SVG nav icons replace the CDN <img> tags and inherit link colour. */
+.nav-icon {
+  width: 18px;
+  height: 18px;
+  margin-right: 10px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  fill: none;
+  opacity: 0.9;
+  vertical-align: middle;
+}
+.sidebar-nav a.active .nav-icon { opacity: 1; }
+.sidebar-nav a:hover .nav-icon { opacity: 1; }
+
+/* A disabled button (e.g. "Check now" mid-request) must not look hoverable. */
+.btn:disabled { opacity: 0.55; cursor: default; transform: none; }
+
+/* Inline webhook editor row sits inside the existing table. */
+tr[data-webhook-row] > td { padding: 0 !important; border-bottom: 1px solid var(--border); }
+tr[data-webhook-row] table { margin: 0; }
+
+/* The donut's 0% "leading dot" — the reference screenshots show a small
+   green dot at the bottom of an otherwise empty ring. */
+.donut-fill { stroke-linecap: round; }
+
+/* Colour swatches in the group modal are real buttons now, so neutralise
+   the global button styling they would otherwise inherit. */
+.color-swatch { padding: 0 !important; min-width: 28px; }
+.color-swatch:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Screen-reader-only helper for form labels on compact controls. */
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Long webhook URLs must not squeeze the action buttons out of the card. */
+.wh-url {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
