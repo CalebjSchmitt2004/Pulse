@@ -16,14 +16,14 @@
 docker compose up -d --build
 ```
 
-Open <http://localhost:5000>. The SQLite database lives on the `db` volume at
+Open <http://localhost:8080>. The SQLite database lives on the `db` volume at
 `/app/instance/ipam_uptime.db`, so `docker compose down` keeps your data.
 
 To run without compose:
 
 ```bash
 docker build -t pulse:latest .
-docker run -d --name pulse -p 5000:5000 \
+docker run -d --name pulse -p 8080:8080 \
   -v pulse_db:/app/instance \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   pulse:latest
@@ -41,7 +41,7 @@ All settings come from environment variables; every one has a safe default.
 | `PULSE_SECRET_KEY` | generated, persisted to `instance/secret_key` (mode 0600) | Flask session key. Set it explicitly if you run more than one replica. |
 | `PULSE_DB_PATH` | `instance/ipam_uptime.db` | SQLite file location. |
 | `PULSE_HOST` | `0.0.0.0` | Bind address for the dev server. |
-| `PULSE_PORT` | `5000` | Bind port for the dev server. |
+| `PULSE_PORT` | `8080` | Bind port for the dev server. |
 | `PULSE_ENGINE_ENABLED` | `1` | Run the background monitoring/scheduler thread. |
 | `PULSE_CSRF_ENABLED` | `1` | Enforce CSRF tokens on state-changing requests. |
 
@@ -56,7 +56,7 @@ Under a real WSGI server, point it at `wsgi:app` — that module builds the app,
 runs migrations and starts the scheduler on import:
 
 ```bash
-gunicorn --bind 0.0.0.0:5000 --workers 2 --threads 8 wsgi:app
+gunicorn --bind 0.0.0.0:8080 --workers 2 --threads 8 wsgi:app
 ```
 
 ## Features
